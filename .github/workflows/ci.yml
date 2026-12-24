@@ -65,7 +65,7 @@ jobs:
             xcrun simctl ui "$ID" appearance $look
             for screen in connect start chat chats settings talk; do
               xcrun simctl launch --terminate-running-process "$ID" app.nightshift.phone -demo $screen
-              sleep 5
+              sleep 10
               xcrun simctl io "$ID" screenshot "pictures/$screen-$look.png"
             done
           done

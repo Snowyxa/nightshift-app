@@ -39,6 +39,8 @@ enum Look {
     static let bubble = Color(light: 0xEFECE4, dark: 0x262B3D)
     static let line = Color(light: 0xE2DED3, dark: 0x2E3448)
     static let gold = Color.accentColor
+    /// Brighter, for pictures only: too light to read as text on a light page.
+    static let moon = Color(light: 0xE3A52B, dark: 0xF2C14E)
 }
 
 extension Color {
@@ -61,7 +63,7 @@ struct ConnectView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 26) {
-                Image(systemName: "moon.fill").font(.system(size: 60)).foregroundStyle(Look.gold).accessibilityHidden(true)
+                Image(systemName: "moon.fill").font(.system(size: 60)).foregroundStyle(Look.moon).accessibilityHidden(true)
                     .padding(.top, 70)
                 VStack(spacing: 6) {
                     Text("Night Shift").font(.system(.largeTitle, design: .serif).bold())

@@ -6,16 +6,21 @@ struct ChatView: View {
     let talk: () -> Void
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
-                ForEach(model.messages) { message in
-                    if message.isUser { QuestionView(message: message) } else { AnswerView(message: message) }
+        ScrollViewReader { scroll in
+            ScrollView {
+                // Not lazy: that guesses heights wrong, and then the newest answer is out of sight.
+                VStack(alignment: .leading, spacing: 22) {
+                    ForEach(model.messages) { message in
+                        if message.isUser { QuestionView(message: message) } else { AnswerView(message: message) }
+                    }
+                    Color.clear.frame(height: 1).id("end")
                 }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .defaultScrollAnchor(.bottom)
+            .onChange(of: model.messages.last?.id) { withAnimation { scroll.scrollTo("end", anchor: .bottom) } }
         }
-        .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.interactively)
         .overlay {
             if model.loading {
@@ -23,7 +28,7 @@ struct ChatView: View {
             } else if model.messages.isEmpty {
                 VStack(spacing: 26) {
                     VStack(spacing: 14) {
-                        Image(systemName: "moon.fill").font(.system(size: 40)).foregroundStyle(Look.gold).accessibilityHidden(true)
+                        Image(systemName: "moon.fill").font(.system(size: 40)).foregroundStyle(Look.moon).accessibilityHidden(true)
                         Text(hello).font(.system(.title, design: .serif))
                     }
                     VStack(spacing: 10) {
@@ -41,7 +46,11 @@ struct ChatView: View {
 
     private func starter(_ text: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(text, systemImage: icon).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 16)
+            HStack(spacing: 12) {
+                Image(systemName: icon).foregroundStyle(Look.moon).frame(width: 28)
+                Text(text)
+            }
+                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).padding(.horizontal, 14)
                 .background(Look.card, in: .rect(cornerRadius: 16))
                 .overlay { RoundedRectangle(cornerRadius: 16).stroke(Look.line) }
         }
@@ -173,7 +182,7 @@ struct Working: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "moon.fill").foregroundStyle(Look.gold).opacity(bright || calm ? 1 : 0.35)
+            Image(systemName: "moon.fill").foregroundStyle(Look.moon).opacity(bright || calm ? 1 : 0.35)
             if !note.isEmpty { Text(note + "…").foregroundStyle(.secondary) }
         }
         .font(.subheadline)

@@ -16,6 +16,7 @@ struct SettingsView: View {
         @Bindable var model = model
         NavigationStack {
             Form {
+                Group {
                 Section("Your server") {
                     line(status?.server ?? model.server?.url.host() ?? "Server", good: status != nil,
                          text: status != nil ? "Connected" : checking ? "Checking…" : "Not reachable")
@@ -65,6 +66,8 @@ struct SettingsView: View {
                 } footer: {
                     Text("Night Shift \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                 }
+                }
+                .listRowBackground(Look.card)
             }
             .scrollContentBackground(.hidden)
             .background(Look.page)

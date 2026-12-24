@@ -80,7 +80,12 @@ struct Composer: View {
                     }
                 }
             } label: {
-                Text(model.mode.name).font(.subheadline).padding(.horizontal, 8).frame(minHeight: 36)
+                HStack(spacing: 4) {
+                    Text(model.mode.name).font(.subheadline)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                }
+                .padding(.horizontal, 8)
+                .frame(minHeight: 36)
             }
             .foregroundStyle(.secondary)
             .accessibilityLabel("Who answers: \(model.mode.name)")

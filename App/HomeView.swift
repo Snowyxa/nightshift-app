@@ -98,7 +98,7 @@ struct Sidebar: View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "moon.fill").foregroundStyle(Look.gold)
+                Image(systemName: "moon.fill").foregroundStyle(Look.moon)
                 Text("Night Shift").font(.title2.bold())
                 Spacer()
                 RoundButton("Settings", icon: "gearshape") { settings = true }

@@ -18,7 +18,7 @@ struct TalkView: View {
         VStack(spacing: 28) {
             Spacer()
             Button(action: tap) {
-                Image(systemName: "moon.fill").font(.system(size: 90)).foregroundStyle(Look.gold)
+                Image(systemName: "moon.fill").font(.system(size: 90)).foregroundStyle(Look.moon)
                     .scaleEffect(1 + (step == .listening ? recorder.level * 0.5 : 0))
                     .opacity(step == .thinking ? 0.5 : 1)
                     .animation(.easeOut(duration: 0.15), value: recorder.level)
