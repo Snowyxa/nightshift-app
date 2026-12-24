@@ -45,7 +45,7 @@ jobs:
         with: { name: NightShift-ipa, path: NightShift.ipa, retention-days: 14 }
   pictures:
     name: Pictures of every screen
-    runs-on: ${{ github.run_attempt == 1 && 'macos-26' || 'macos-26-intel' }}
+    runs-on: macos-26-intel  # the faster Macs are often not free
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,7 +73,7 @@ jobs:
         with: { name: pictures, path: pictures, retention-days: 14 }
   publish:
     name: Publish
-    needs: [logic, app, pictures]
+    needs: [logic, app]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
