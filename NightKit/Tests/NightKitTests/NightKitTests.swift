@@ -58,6 +58,12 @@ final class NightKitTests: XCTestCase {
         XCTAssertNil(Server(link: URL(string: "nightshift://other?url=a&key=b")!))
     }
 
+    func testTypedAddress() {
+        XCTAssertEqual(Server.address(" Home.tail1.ts.net/ "), "https://home.tail1.ts.net:8444")
+        XCTAssertEqual(Server.address("https://home.tail1.ts.net:9000/x"), "https://home.tail1.ts.net:9000")
+        for wrong in ["", "home", "http://home.ts.net", "two words.net", "home."] { XCTAssertNil(Server.address(wrong), wrong) }
+    }
+
     func testPieces() throws {
         let piece = try Piece(line: #"{"add": "h\u00e9 \ud83c\udf19", "at": 4, "engine": "qwen", "note": ""}"#)
         XCTAssertEqual(piece.add, "hé 🌙")

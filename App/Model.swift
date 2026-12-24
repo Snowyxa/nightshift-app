@@ -11,7 +11,7 @@ struct Attachment: Identifiable, Equatable {
 
 @MainActor @Observable
 final class Model {
-    private(set) var server: Server? = Vault.load()
+    private(set) var server: Server? = Demo.on ? Demo.server : Vault.load()
     private(set) var chats: [ChatSummary] = []
     private(set) var messages: [Message] = []
     private(set) var chat = Model.newID()
@@ -30,7 +30,7 @@ final class Model {
     private var following: Task<Void, Never>?
     private var pictures: [String: UIImage] = [:]
 
-    var api: API? { server.map(API.init) }
+    var api: API? { Demo.on ? nil : server.map(API.init) }
     var busy: Bool { sending || messages.last?.isBusy == true }
     var uploading: Bool { attachments.contains { $0.file == nil } }
     var canSend: Bool {
@@ -38,6 +38,10 @@ final class Model {
     }
 
     private static func newID() -> String { UUID().uuidString.lowercased() }
+
+    init() {
+        if Demo.on { (chats, messages, title) = (Demo.chats, Demo.messages, Demo.title) }
+    }
 
     // The server
 
@@ -115,6 +119,15 @@ final class Model {
             try await api.delete(id)
             chats.removeAll { $0.id == id }
             if id == chat { newChat() }
+        } catch { show(error) }
+    }
+
+    func deleteAll() async {
+        guard let api else { return }
+        do {
+            try await api.deleteAll()
+            chats = []
+            newChat()
         } catch { show(error) }
     }
 

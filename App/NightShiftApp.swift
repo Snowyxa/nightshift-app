@@ -4,14 +4,16 @@ import SwiftUI
 @main
 struct NightShiftApp: App {
     @State private var model = Model()
+    @AppStorage("look") private var look = "system"
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if model.server == nil { ConnectView() } else { HomeView() }
+                if model.server == nil || Demo.screen == "connect" { ConnectView() } else { HomeView() }
             }
             .environment(model)
+            .preferredColorScheme(look == "light" ? .light : look == "dark" ? .dark : nil)
             .alert("Sorry", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
                 Button("OK") {}
             } message: { Text(model.problem ?? "") }
@@ -48,53 +50,74 @@ extension Color {
     }
 }
 
-/// The first screen: connects the app to your server.
+/// The first screen: connects the app to your server, once.
 struct ConnectView: View {
     @Environment(Model.self) private var model
-    @State private var address = ""
-    @State private var key = ""
-    @State private var typing = false
+    @AppStorage("address") private var address = ""
     @State private var busy = false
+    @State private var problem = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Image(systemName: "moon.fill").font(.system(size: 56)).foregroundStyle(Look.gold).accessibilityHidden(true)
-            Text("Night Shift").font(.largeTitle.bold())
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Turn on Tailscale on this iPhone.", systemImage: "1.circle")
-                Label("Scan the code from your server with the Camera app.", systemImage: "2.circle")
-            }
-            if typing {
-                VStack(spacing: 10) {
-                    TextField("Address", text: $address).keyboardType(.URL).textContentType(.URL)
-                    SecureField("Key", text: $key)
-                    Button(action: connect) {
-                        Text(busy ? "Connecting…" : "Connect").frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(busy || Server(address: address, key: key) == nil)
+        ScrollView {
+            VStack(spacing: 26) {
+                Image(systemName: "moon.fill").font(.system(size: 60)).foregroundStyle(Look.gold).accessibilityHidden(true)
+                    .padding(.top, 70)
+                VStack(spacing: 6) {
+                    Text("Night Shift").font(.system(.largeTitle, design: .serif).bold())
+                    Text("Connect it to your server. You do this once.").foregroundStyle(.secondary)
                 }
-                .textFieldStyle(.roundedBorder)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            } else {
-                Button("Type it instead") { typing = true }
+                VStack(alignment: .leading, spacing: 18) {
+                    step(1, "On your server, type", code: "nightapp")
+                    step(2, "Turn on Tailscale on this iPhone")
+                    step(3, "Type the address you see on the server")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+                .background(Look.card, in: .rect(cornerRadius: 22))
+                VStack(alignment: .leading, spacing: 12) {
+                    TextField("server.name.ts.net", text: $address)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.go).focused($focused).onSubmit(connect)
+                        .padding(15)
+                        .background(Look.card, in: .rect(cornerRadius: 16))
+                        .overlay { RoundedRectangle(cornerRadius: 16).stroke(Look.line) }
+                        .accessibilityLabel("Address of your server")
+                    if !problem.isEmpty {
+                        Label(problem, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Button(action: connect) {
+                        Group { if busy { ProgressView().tint(Look.page) } else { Text("Connect").fontWeight(.semibold) } }
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .foregroundStyle(Look.page)
+                            .background(Look.gold, in: .rect(cornerRadius: 16))
+                    }
+                    .disabled(busy || Server.address(address) == nil)
+                    .opacity(Server.address(address) == nil ? 0.45 : 1)
+                }
             }
-            Spacer()
+            .padding(.horizontal, 26)
         }
-        .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollDismissesKeyboard(.interactively)
         .background(Look.page)
     }
 
+    private func step(_ number: Int, _ text: String, code: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text("\(number)").font(.headline).foregroundStyle(Look.gold).frame(width: 16)
+            Text(text) + Text(code.map { " " + $0 } ?? "").font(.system(.body, design: .monospaced)).bold()
+        }
+    }
+
     private func connect() {
-        guard let server = Server(address: address, key: key) else { return }
+        guard !busy, let place = Server.address(address) else { return }
+        focused = false
         busy = true
+        problem = ""
         Task {
             defer { busy = false }
-            do { try await model.connect(server) } catch {
-                model.problem = (error as? ServerError)?.text ?? "I can't reach your server. Is Tailscale on?"
+            do { try await model.connect(try await API.pair(place)) } catch {
+                problem = (error as? ServerError)?.text ?? "I can't reach your server. Check the address, and that Tailscale is on."
             }
         }
     }

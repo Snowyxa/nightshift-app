@@ -41,6 +41,7 @@ struct TalkView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Look.page.ignoresSafeArea())
         .onAppear {
+            if Demo.on { return }
             UIApplication.shared.isIdleTimerDisabled = true
             listen()
         }

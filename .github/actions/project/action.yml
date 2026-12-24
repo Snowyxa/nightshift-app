@@ -1,0 +1,16 @@
+name: Make the Xcode project
+description: Newest Xcode and a pinned XcodeGen
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        XCODEGEN_VERSION: "2.44.1"
+        XCODEGEN_SHA256: a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73
+      run: |
+        sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
+        xcodebuild -version
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/x.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+        echo "$XCODEGEN_SHA256  $RUNNER_TEMP/x.zip" | shasum -a 256 -c -
+        unzip -q "$RUNNER_TEMP/x.zip" -d "$RUNNER_TEMP"
+        "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate

@@ -2,7 +2,7 @@
 brings it to the phone, encrypted.
 
   python3 -m nightapp serve        run it
-  python3 -m nightapp pair URL     show the link that connects a phone
+  python3 -m nightapp pair         let a new phone connect, for 15 minutes
 """
 
 from __future__ import annotations
@@ -13,15 +13,18 @@ import os
 import re
 import secrets
 import socket
+import subprocess
 import sys
 import threading
 import time
 import traceback
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+from . import brain as minds
 from . import docs
 from .brain import MODES, Brain, Live
 from .store import Store
@@ -47,6 +50,39 @@ def token() -> str:
         with os.fdopen(handle, "w") as file:
             file.write(secrets.token_urlsafe(32))
     return path.read_text().strip()
+
+
+PAIRING = 15 * 60
+
+
+def open_door() -> None:
+    (STATE / "pairing").write_text(str(time.time() + PAIRING))
+    os.chmod(STATE / "pairing", 0o600)
+
+
+def door_open() -> bool:
+    try:
+        return time.time() < float((STATE / "pairing").read_text())
+    except (OSError, ValueError):
+        return False
+
+
+def owner() -> str:
+    """Who this server belongs to in Tailscale."""
+    if name := os.environ.get("NIGHTAPP_OWNER"):
+        return name
+    try:
+        status = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, timeout=10).stdout)
+        return str(status["User"][str(status["Self"]["UserID"])]["LoginName"])
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return ""
+
+
+PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Night Shift</title><style>:root{color-scheme:light dark}body{font:19px/1.5 system-ui;max-width:24em;margin:18vh auto;
+padding:0 24px;text-align:center;background:light-dark(#faf9f6,#12151f)}a{display:block;margin:32px 0;padding:16px;border-radius:16px;
+background:#f2c14e;color:#18203a;font-weight:600;text-decoration:none}b{font-size:56px;color:#f2c14e}</style>
+<b>&#9790;</b><h1>Night Shift</h1>%s</html>"""
 
 
 def speech(audio: bytes) -> str:
@@ -78,6 +114,10 @@ class Handler(BaseHTTPRequestHandler):
         self.sent = False
         try:
             url = urlsplit(self.path)
+            if self.command == "GET" and url.path == "/":
+                return self._welcome()
+            if self.command == "GET" and url.path == "/api/pair":
+                return self._send(200, {"key": self._new_phone()})
             given = self.headers.get("Authorization", "").removeprefix("Bearer ").encode()
             if not hmac.compare_digest(given, self.key.encode()):
                 raise Problem(401, "This phone is not connected. Scan the code again.")
@@ -99,6 +139,33 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(500, {"error": "Something went wrong on the server."})
 
     do_GET = do_POST = do_PATCH = do_DELETE = _handle
+
+    def _new_phone(self) -> str:
+        """Gives the key to your own devices only, and only just after you asked for it on the server.
+        Tailscale says who it is, and removes such a header when somebody else sends it."""
+        who = self.headers.get("Tailscale-User-Login", "")
+        if not door_open():
+            raise Problem(403, "On your server, type: nightapp. Then try again within 15 minutes.")
+        if not who or who != owner():
+            raise Problem(403, "This only works from your own devices, with Tailscale on.")
+        return self.key
+
+    def _welcome(self) -> None:
+        try:
+            key = self._new_phone()
+            link = f"nightshift://pair?url={quote('https://' + self.headers.get('Host', ''), safe='')}&key={quote(key, safe='')}"
+            text = f'<p>Install the app first. Then tap:</p><a href="{link}">Connect this iPhone</a>'
+        except Problem as problem:
+            text = f"<p>{problem.text}</p>"
+        body = (PAGE % text).encode()
+        self.sent = True
+        self.send_response(200)
+        for name, value in (("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
+                            ("Cache-Control", "no-store"), ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"),
+                            ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")):
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
 
     def _send(self, status: int, data: Any) -> None:
         body = json.dumps(data, ensure_ascii=False).encode()
@@ -144,6 +211,25 @@ class Handler(BaseHTTPRequestHandler):
 
     def hello(self) -> dict:
         return {"name": "Night Shift", "version": 1, "modes": MODES}
+
+    def status(self) -> dict:
+        """For the settings screen: what works right now. Wakes nothing up."""
+        try:
+            with urllib.request.urlopen(minds.QWEN + "/health", timeout=2) as response:
+                qwen = response.status == 200
+        except OSError:
+            qwen = False
+        count = self.store.one("SELECT count(*) AS n FROM chats") or {"n": 0}
+        week = self.store.all("SELECT engine, count(*) AS n FROM messages WHERE role = 'assistant' AND created > ? "
+                              "GROUP BY engine", time.time() - 7 * 86400)
+        by = {row["engine"]: row["n"] for row in week}
+        return {"server": socket.gethostname(), "qwen": qwen, "claude": os.access(minds.CLAUDE, os.X_OK),
+                "speech": os.path.exists(SPEECH), "chats": count["n"], "week_qwen": by.get("qwen", 0),
+                "week_claude": sum(by.get(name, 0) for name in minds.MODELS)}
+
+    def delete_all(self) -> None:
+        for chat in self.store.all("SELECT id FROM chats"):
+            self.delete(chat["id"])
 
     def chats(self, query: dict) -> dict:
         return {"chats": self.store.chats(query.get("search", "")[:200])}
@@ -272,7 +358,9 @@ class Handler(BaseHTTPRequestHandler):
 ASKING = threading.Lock()
 ROUTES = [
     ("GET", "/api/hello", Handler.hello),
+    ("GET", "/api/status", Handler.status),
     ("GET", "/api/chats", Handler.chats),
+    ("DELETE", "/api/chats", Handler.delete_all),
     ("GET", f"/api/chats/{CHAT}", Handler.chat),
     ("PATCH", f"/api/chats/{CHAT}", Handler.rename),
     ("DELETE", f"/api/chats/{CHAT}", Handler.delete),
@@ -312,8 +400,9 @@ def main() -> None:
                 time.sleep(3600 * 6)
         threading.Thread(target=tidy, daemon=True).start()
         server.serve_forever()
-    elif command == "pair" and len(sys.argv) > 2:
-        print(f"nightshift://pair?url={quote(sys.argv[2], safe='')}&key={quote(token(), safe='')}")
+    elif command == "pair":
+        token()
+        open_door()
     else:
         print(__doc__)
 

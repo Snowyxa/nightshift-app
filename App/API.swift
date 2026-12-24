@@ -50,6 +50,21 @@ struct API: Sendable {
         try JSONDecoder().decode(T.self, from: try await send(request("GET", path, query: query)))
     }
 
+    /// Asks the server for its key. It only says yes to your own devices, and only when you just asked for it there.
+    static func pair(_ address: String) async throws -> Server {
+        struct Answer: Decodable { var key: String }
+        guard let blank = Server(address: address, key: "-") else {
+            throw ServerError(status: 0, text: "This address doesn't look right.")
+        }
+        let answer: Answer = try await API(server: blank).get("pair")
+        guard let server = Server(address: address, key: answer.key) else { throw ServerError(status: 0, text: "Something went wrong.") }
+        return server
+    }
+
+    func status() async throws -> Status { try await get("status") }
+
+    func deleteAll() async throws { _ = try await send(request("DELETE", "chats")) }
+
     func hello() async throws { _ = try await send(request("GET", "hello")) }
 
     func chats(search: String) async throws -> [ChatSummary] {

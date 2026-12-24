@@ -4,8 +4,8 @@ import SwiftUI
 /// The chat, with the list of chats behind it on the left.
 struct HomeView: View {
     @Environment(Model.self) private var model
-    @State private var open = false
-    @State private var talking = false
+    @State private var open = ["chats", "settings"].contains(Demo.screen)
+    @State private var talking = Demo.screen == "talk"
     @GestureState private var drag: CGFloat = 0
 
     var body: some View {
@@ -59,10 +59,11 @@ struct HomeView: View {
                 Spacer()
                 RoundButton("New chat", icon: "square.and.pencil") { model.newChat() }
                     .disabled(model.messages.isEmpty)
+                    .opacity(model.messages.isEmpty ? 0.3 : 1)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            ChatView()
+            ChatView { talking = true }
             Composer { talking = true }
         }
     }
@@ -90,7 +91,7 @@ struct Sidebar: View {
     @Environment(Model.self) private var model
     @State private var renaming: ChatSummary?
     @State private var name = ""
-    @State private var leaving = false
+    @State private var settings = Demo.screen == "settings"
     let close: () -> Void
 
     var body: some View {
@@ -100,13 +101,7 @@ struct Sidebar: View {
                 Image(systemName: "moon.fill").foregroundStyle(Look.gold)
                 Text("Night Shift").font(.title2.bold())
                 Spacer()
-                Menu {
-                    Button("Disconnect this iPhone", systemImage: "wifi.slash", role: .destructive) { leaving = true }
-                } label: {
-                    Image(systemName: "ellipsis").frame(width: 44, height: 44)
-                }
-                .foregroundStyle(.primary)
-                .accessibilityLabel("More")
+                RoundButton("Settings", icon: "gearshape") { settings = true }
             }
             .padding(.leading, 20)
             .padding(.trailing, 8)
@@ -147,9 +142,7 @@ struct Sidebar: View {
                 if let renaming { Task { await model.rename(renaming.id, to: name) } }
             }
         }
-        .confirmationDialog("Disconnect this iPhone? Your chats stay on the server.", isPresented: $leaving, titleVisibility: .visible) {
-            Button("Disconnect", role: .destructive) { model.disconnect() }
-        }
+        .sheet(isPresented: $settings) { SettingsView() }
     }
 
     private func row(_ chat: ChatSummary) -> some View {

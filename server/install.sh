@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs or updates the Night Shift server on this computer. Run it again after a change.
-#   bash server/install.sh            install, start, and show the code for your iPhone
+#   bash server/install.sh            install, start, and show how to connect your iPhone
 #   bash server/install.sh --remove   stop it (your chats stay)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -61,17 +61,26 @@ systemctl --user restart nightshift-app
 sleep 1
 systemctl --user is-active -q nightshift-app || { journalctl --user -u nightshift-app -n 20 --no-pager; exit 1; }
 
-# Only your own devices in Tailscale can open this.
-ts serve --bg --https=$door http://127.0.0.1:8425 >/dev/null
+# "nightapp" lets a new iPhone connect.
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/nightapp" <<'RUN'
+#!/bin/sh
+cd "$HOME/.local/share/nightshift-app" && python3 -m nightapp pair || exit 1
 name=$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
-link=$(cd "$place" && python3 -m nightapp pair "https://$name:$door")
+echo "On your iPhone, with Tailscale on, open this in Safari within 15 minutes:"
 echo
-if command -v qrencode >/dev/null; then
-  echo "Night Shift runs. Scan this with the Camera app on your iPhone:"
-  qrencode -t ANSIUTF8 "$link"
-else
-  echo "Night Shift runs. For a code you can scan: sudo apt install qrencode, then run this again."
-  echo "Or type this in the app:"
-  echo "  Address: $name:$door"
-  echo "  Key:     $(cat ~/.local/state/nightshift-app/token)"
+echo "   https://$name:8444"
+echo
+if command -v qrencode >/dev/null; then qrencode -t ANSIUTF8 "https://$name:8444"; fi
+RUN
+chmod +x "$HOME/.local/bin/nightapp"
+
+# Only your own devices in Tailscale can open this.
+if ! tailscale serve status 2>/dev/null | grep -q "127.0.0.1:8425"; then
+  ts serve --bg --https=$door http://127.0.0.1:8425 >/dev/null || {
+    echo "One thing needs your password. Type this:"
+    echo "  sudo tailscale serve --bg --https=$door http://127.0.0.1:8425"
+    exit 1
+  }
 fi
+"$HOME/.local/bin/nightapp"

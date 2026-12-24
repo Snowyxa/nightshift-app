@@ -158,6 +158,7 @@ final class Reader: NSObject, AVSpeechSynthesizerDelegate {
             let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(language) }
             words.voice = voices.max { $0.quality.rawValue < $1.quality.rawValue }
         }
+        words.rate = AVSpeechUtteranceDefaultSpeechRate * Float(UserDefaults.standard.object(forKey: "speed") as? Double ?? 1)
         await withCheckedContinuation { next in
             waiting = next
             voice.speak(words)

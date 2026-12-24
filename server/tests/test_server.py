@@ -102,6 +102,24 @@ class Tests(unittest.TestCase):
             self.assertEqual(call("GET", "/hello", key=key.encode().decode("latin-1"))[0], 401)
         self.assertEqual(call("GET", "/hello")[0], 200)
 
+    def test_connecting_a_phone(self):
+        from nightapp import __main__ as app
+        os.environ["NIGHTAPP_OWNER"] = "me@example.com"
+        me, other = {"Tailscale-User-Login": "me@example.com"}, {"Tailscale-User-Login": "you@example.com"}
+        pair = lambda who: call("GET", "/pair", key="", headers=who)
+        self.assertEqual(pair(me)[0], 403)      # nobody asked for it on the server
+        app.open_door()
+        self.assertEqual(pair(me), (200, {"key": KEY}))
+        self.assertEqual((pair(other)[0], pair({})[0]), (403, 403))
+        def welcome(who):
+            c = http.client.HTTPConnection("127.0.0.1", SERVER.server_port); c.request("GET", "/", headers=who); return c.getresponse().read().decode()
+        self.assertIn("nightshift://pair", welcome(me)); self.assertNotIn(KEY, welcome(other))
+        (app.STATE / "pairing").write_text("1"); self.assertNotIn(KEY, welcome(me))
+
+    def test_status(self):
+        ask(self.chat, "hi"); s = call("GET", "/status")[1]
+        self.assertTrue(s["qwen"] and s["claude"] and not s["speech"] and s["week_qwen"] > 0)
+
     def test_easy_goes_to_qwen_hard_to_claude(self):
         self.assertEqual([ask(self.chat, "hi")[1][k] for k in ("engine", "text", "status")], ["qwen", "qwen héllo 🌙", "done"])
         self.assertEqual(ask(self.chat, "HARD one")[1]["engine"], "claude")

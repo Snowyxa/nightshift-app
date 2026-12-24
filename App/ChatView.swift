@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ChatView: View {
     @Environment(Model.self) private var model
+    let talk: () -> Void
 
     var body: some View {
         ScrollView {
@@ -20,13 +21,32 @@ struct ChatView: View {
             if model.loading {
                 ProgressView()
             } else if model.messages.isEmpty {
-                VStack(spacing: 14) {
-                    Image(systemName: "moon.fill").font(.system(size: 40)).foregroundStyle(Look.gold).accessibilityHidden(true)
-                    Text(hello).font(.system(.title, design: .serif))
+                VStack(spacing: 26) {
+                    VStack(spacing: 14) {
+                        Image(systemName: "moon.fill").font(.system(size: 40)).foregroundStyle(Look.gold).accessibilityHidden(true)
+                        Text(hello).font(.system(.title, design: .serif))
+                    }
+                    VStack(spacing: 10) {
+                        starter("Talk with me", icon: "waveform", action: talk)
+                        starter("What's the weather today?", icon: "cloud.sun") { ask("What's the weather today where I live? Ask me where if you don't know.") }
+                        starter("Help me write a message", icon: "pencil.line") { ask("Help me write a message. Ask me who it is for and what I want to say.") }
+                    }
+                    .padding(.horizontal, 40)
                 }
-                .allowsHitTesting(false)
             }
         }
+    }
+
+    private func ask(_ text: String) { Task { await model.ask(text) } }
+
+    private func starter(_ text: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(text, systemImage: icon).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 16)
+                .background(Look.card, in: .rect(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).stroke(Look.line) }
+        }
+        .buttonStyle(.plain)
+        .disabled(model.busy)
     }
 
     private var hello: String {
