@@ -1,0 +1,6 @@
+        elif first.get("do") == "text":     # the Night Shift app: sound in, text back
+            size = int(first["bytes"])
+            if 0 <= size <= MAX_BYTES:
+                pcm = self.rfile.read(size)
+                text = TALK.speech.text(pcm) if len(pcm) == size and size % 2 == 0 else ""
+                self.wfile.write(json.dumps({"text": text}).encode())
