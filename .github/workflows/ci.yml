@@ -72,14 +72,8 @@ jobs:
           xcrun simctl launch --terminate-running-process "$ID" app.nightshift.phone -demo http://127.0.0.1:8000/demo.html
           sleep 15
           xcrun simctl io "$ID" screenshot pictures/page.png
-          # The code from nightpair, as the camera hands it over.
-          xcrun simctl launch --terminate-running-process "$ID" app.nightshift.phone
-          sleep 5
-          xcrun simctl openurl "$ID" 'nightshift://pair?pairingUrl=https%3A%2F%2Fhome.example.ts.net%3A8448%2Fpair%23token%3DEXAMPLE'
-          sleep 8
-          xcrun simctl io "$ID" screenshot pictures/opened.png
-          xcrun simctl spawn "$ID" log show --last 2m --style compact --predicate 'eventMessage CONTAINS "NightShiftLink"' | tail -5
-          # The question itself.
+          # The question before connecting. (Opening a nightshift:// link here would first show a
+          # question of iOS itself, which nothing on the Mac can tap.)
           xcrun simctl launch --terminate-running-process "$ID" app.nightshift.phone -offer 'https://home.example.ts.net:8448/pair#token=EXAMPLE'
           sleep 8
           xcrun simctl io "$ID" screenshot pictures/ask.png

@@ -94,12 +94,7 @@ struct RootView: View {
             }
         }
         .preferredColorScheme(model.look)
-        .onOpenURL { link in
-            let taken = model.offer(link.absoluteString)
-            #if DEBUG
-            NSLog("NightShiftLink opened, taken: %d", taken ? 1 : 0)
-            #endif
-        }
+        .onOpenURL { link in _ = model.offer(link.absoluteString) }
         .alert(
             "Connect to this server?",
             isPresented: Binding(get: { model.offered != nil }, set: { if !$0 { model.offered = nil } }),
