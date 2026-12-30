@@ -77,6 +77,11 @@ jobs:
           sleep 5
           xcrun simctl openurl "$ID" 'nightshift://pair?pairingUrl=https%3A%2F%2Fhome.example.ts.net%3A8448%2Fpair%23token%3DEXAMPLE'
           sleep 8
+          xcrun simctl io "$ID" screenshot pictures/opened.png
+          xcrun simctl spawn "$ID" log show --last 2m --style compact --predicate 'eventMessage CONTAINS "NightShiftLink"' | tail -5
+          # The question itself.
+          xcrun simctl launch --terminate-running-process "$ID" app.nightshift.phone -offer 'https://home.example.ts.net:8448/pair#token=EXAMPLE'
+          sleep 8
           xcrun simctl io "$ID" screenshot pictures/ask.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: pictures, path: pictures, retention-days: 14 }

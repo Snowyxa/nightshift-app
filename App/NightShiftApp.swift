@@ -35,6 +35,9 @@ final class Model {
             return
         }
         #endif
+        #if DEBUG
+        offered = UserDefaults.standard.string(forKey: "offer").flatMap(ServerLink.init)
+        #endif
         server = UserDefaults.standard.string(forKey: "server").flatMap(ServerLink.init)?.origin
         page = server
     }
@@ -91,7 +94,12 @@ struct RootView: View {
             }
         }
         .preferredColorScheme(model.look)
-        .onOpenURL { link in _ = model.offer(link.absoluteString) }
+        .onOpenURL { link in
+            let taken = model.offer(link.absoluteString)
+            #if DEBUG
+            NSLog("NightShiftLink opened, taken: %d", taken ? 1 : 0)
+            #endif
+        }
         .alert(
             "Connect to this server?",
             isPresented: Binding(get: { model.offered != nil }, set: { if !$0 { model.offered = nil } }),
