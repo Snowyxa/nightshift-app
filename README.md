@@ -1,21 +1,18 @@
-# Night Shift
+# Night Shift for iPhone
 
-A calm chat app for the iPhone that talks to your own server.
+Your own Night Shift, full screen on the iPhone. The app shows the same pages as the Windows app, straight from
+your server, so it changes when the server does.
 
-- **Easy questions** go to a free model on the server (Qwen, llama.cpp). **Hard ones** go to Claude, by itself.
-- Photos, PDFs, Word, Excel, PowerPoint, text and sound recordings.
-- Dictate, or have a spoken conversation. The server turns speech into text; nothing goes to a speech company.
-- Looks things up on the web, with the source.
-- An answer keeps going when you lock your phone.
+1. Install it with Elysium: Sources, Add, `Snowyxa/nightshift-app`.
+2. Turn on Tailscale on the iPhone.
+3. On the server, type `nightpair`.
+4. Open the app and scan the code. You do this once.
+
+The app only connects to an address inside your Tailscale (`.ts.net`) and asks first. It has no alerts: iOS only
+gives those to a web page added to the Home Screen.
 
 | Folder | What |
 |---|---|
-| `App/` | The iPhone app (SwiftUI, iOS 17) |
-| `NightKit/` | Its logic, with tests. Also runs on Linux: `swift test --package-path NightKit` |
-| `server/` | The server (Python, no dependencies). `bash server/install.sh` |
-
-The server needs [Nightshift](server/nightapp/brain.py) in `~/nightshift` (it uses its judge), `llama-server` on port 8090,
-Claude Code logged in, SearXNG on port 8888, and Tailscale. It only listens on the server itself, and Tailscale brings
-it to your own devices, encrypted. Every request also needs the key.
-
-What Claude answers goes to Anthropic: that message, its files, and the chat before it. The rest stays home.
+| `App/` | The iPhone app (SwiftUI and a web view, iOS 17) |
+| `NightKit/` | Reading the code and the address, with tests |
+| `server/` | The server of the first app. The app no longer uses it |

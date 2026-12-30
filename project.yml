@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   NightKit: { path: NightKit }
@@ -27,10 +27,12 @@ targets:
           - CFBundleURLName: app.nightshift.phone
             CFBundleURLSchemes: [nightshift]
         UILaunchScreen: { UIColorName: Launch }
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         ITSAppUsesNonExemptEncryption: false
+        # Only for the pictures of the build, which show a page from the Mac itself.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         NSMicrophoneUsageDescription: Night Shift listens while you talk, and your own server turns it into text.
-        NSCameraUsageDescription: Night Shift takes a photo when you want to ask something about it.
+        NSCameraUsageDescription: Night Shift scans the code of your server, and takes a photo when you ask about one.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nightshift.phone

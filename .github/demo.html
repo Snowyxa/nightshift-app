@@ -1,0 +1,11 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#18181b">
+<body style="margin:0;background:#18181b;color:#eee;font:17px -apple-system;min-height:100vh">
+<div style="padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom)">
+  <h1>The page loads inside the app</h1>
+  <p id="who"></p>
+  <p><a style="color:#9ed8f7" href="https://example.com" target="_blank">A link that leaves the app</a></p>
+  <input type="file">
+</div>
+<script>document.getElementById("who").textContent = navigator.userAgent</script>

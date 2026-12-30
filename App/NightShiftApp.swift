@@ -1,125 +1,252 @@
+import AVFoundation
 import NightKit
 import SwiftUI
+import VisionKit
 
 @main
 struct NightShiftApp: App {
     @State private var model = Model()
-    @AppStorage("look") private var look = "system"
-    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if model.server == nil || Demo.screen == "connect" { ConnectView() } else { HomeView() }
-            }
-            .environment(model)
-            .preferredColorScheme(look == "light" ? .light : look == "dark" ? .dark : nil)
-            .alert("Sorry", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
-                Button("OK") {}
-            } message: { Text(model.problem ?? "") }
-            .onOpenURL { link in
-                guard let server = Server(link: link) else { return }
-                Task {
-                    do { try await model.connect(server) } catch {
-                        model.problem = "I can't reach your server. Turn on Tailscale and scan the code again."
-                    }
-                }
-            }
-            .onChange(of: phase) { _, now in
-                if now == .active { Task { await model.wake() } }
-            }
-            .task { await model.refresh() }
+            RootView().environment(model)
         }
     }
 }
 
-enum Look {
-    static let page = Color("Launch")
-    static let card = Color(light: 0xFFFFFF, dark: 0x1C2030)
-    static let bubble = Color(light: 0xEFECE4, dark: 0x262B3D)
-    static let line = Color(light: 0xE2DED3, dark: 0x2E3448)
-    static let gold = Color.accentColor
-    /// Brighter, for pictures only: too light to read as text on a light page.
-    static let moon = Color(light: 0xE3A52B, dark: 0xF2C14E)
+@MainActor @Observable
+final class Model {
+    /// The server this phone is connected to.
+    private(set) var server: URL?
+    /// The page to show. A new number loads it again.
+    private(set) var page: URL?
+    private(set) var load = 0
+    /// Read from a code, and waiting for a yes.
+    var offered: ServerLink?
+    var unreachable = false
+    var look: ColorScheme?
+
+    init() {
+        #if DEBUG
+        // For the pictures that the build takes: any page, also on the Mac itself.
+        if let demo = UserDefaults.standard.string(forKey: "demo"), let url = URL(string: demo) {
+            server = url
+            page = url
+            return
+        }
+        #endif
+        server = UserDefaults.standard.string(forKey: "server").flatMap(ServerLink.init)?.origin
+        page = server
+    }
+
+    func offer(_ text: String) -> Bool {
+        guard let link = ServerLink(text) else { return false }
+        offered = link
+        return true
+    }
+
+    func connect(_ link: ServerLink) {
+        UserDefaults.standard.set(link.origin.absoluteString, forKey: "server")
+        server = link.origin
+        page = link.first
+        unreachable = false
+        load += 1
+    }
+
+    /// The sign-in code in a link works once, so a page that loaded is not asked for again.
+    func loaded() {
+        unreachable = false
+        if page != server { page = server }
+    }
+
+    func retry() {
+        unreachable = false
+        load += 1
+    }
+
+    func forget() {
+        UserDefaults.standard.removeObject(forKey: "server")
+        server = nil
+        page = nil
+        unreachable = false
+        look = nil
+    }
 }
 
-extension Color {
-    init(light: UInt32, dark: UInt32) {
-        self.init(uiColor: UIColor { traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
-        })
+struct RootView: View {
+    @Environment(Model.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        ZStack {
+            Color("Launch").ignoresSafeArea()
+            if let server = model.server, let page = model.page {
+                // The web page keeps clear of the notch and the keyboard itself, as it does in Safari.
+                WebView(server: server, page: page, model: model)
+                    .id(model.load)
+                    .ignoresSafeArea()
+                if model.unreachable { UnreachableView() }
+            } else {
+                ConnectView()
+            }
+        }
+        .preferredColorScheme(model.look)
+        .onOpenURL { link in _ = model.offer(link.absoluteString) }
+        .alert(
+            "Connect to this server?",
+            isPresented: Binding(get: { model.offered != nil }, set: { if !$0 { model.offered = nil } }),
+            presenting: model.offered
+        ) { link in
+            Button("Connect") { model.connect(link) }
+            Button("Cancel", role: .cancel) {}
+        } message: { link in
+            Text("\(link.origin.host() ?? "")\n\nOnly say yes to your own server.")
+        }
+    }
+}
+
+/// Flat, in the colour of the text, like the Windows app.
+struct FlatButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .foregroundStyle(Color("Launch"))
+            .background(Color.primary, in: .rect(cornerRadius: 14))
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
 /// The first screen: connects the app to your server, once.
 struct ConnectView: View {
     @Environment(Model.self) private var model
-    @AppStorage("address") private var address = ""
-    @State private var busy = false
+    @State private var scanning = false
+    @State private var scanned = ""
+    @State private var typed = ""
     @State private var problem = ""
-    @FocusState private var focused: Bool
+
+    private var canScan: Bool { DataScannerViewController.isSupported }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 26) {
-                Image(systemName: "moon.fill").font(.system(size: 60)).foregroundStyle(Look.moon).accessibilityHidden(true)
-                    .padding(.top, 70)
+                Image("Cat")
+                    .interpolation(.none).resizable().frame(width: 120, height: 120)
+                    .clipShape(.rect(cornerRadius: 27)).accessibilityHidden(true)
+                    .padding(.top, 60)
                 VStack(spacing: 6) {
-                    Text("Night Shift").font(.system(.largeTitle, design: .serif).bold())
+                    Text("Night Shift").font(.largeTitle.bold())
                     Text("Connect it to your server. You do this once.").foregroundStyle(.secondary)
                 }
+                .multilineTextAlignment(.center)
                 VStack(alignment: .leading, spacing: 18) {
-                    step(1, "On your server, type", code: "nightapp")
-                    step(2, "Turn on Tailscale on this iPhone")
-                    step(3, "Type the address you see on the server")
+                    step(1, "Turn on Tailscale on this iPhone")
+                    step(2, "On your server, type", code: "nightpair")
+                    step(3, "Scan the code it shows")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
-                .background(Look.card, in: .rect(cornerRadius: 22))
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 22))
+                if canScan {
+                    Button("Scan the code", action: scan)
+                    .buttonStyle(FlatButton())
+                }
                 VStack(alignment: .leading, spacing: 12) {
-                    TextField("server.name.ts.net", text: $address)
+                    TextField("Or paste the link or address", text: $typed)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .submitLabel(.go).focused($focused).onSubmit(connect)
+                        .submitLabel(.go).onSubmit(open)
                         .padding(15)
-                        .background(Look.card, in: .rect(cornerRadius: 16))
-                        .overlay { RoundedRectangle(cornerRadius: 16).stroke(Look.line) }
-                        .accessibilityLabel("Address of your server")
+                        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 16))
                     if !problem.isEmpty {
                         Label(problem, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(.secondary)
                     }
-                    Button(action: connect) {
-                        Group { if busy { ProgressView().tint(Look.page) } else { Text("Connect").fontWeight(.semibold) } }
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .foregroundStyle(Look.page)
-                            .background(Look.gold, in: .rect(cornerRadius: 16))
-                    }
-                    .disabled(busy || Server.address(address) == nil)
-                    .opacity(Server.address(address) == nil ? 0.45 : 1)
                 }
             }
             .padding(.horizontal, 26)
+            .padding(.bottom, 30)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Look.page)
+        // The question comes after the camera has closed.
+        .sheet(isPresented: $scanning, onDismiss: { _ = model.offer(scanned) }) {
+            Scanner { text in
+                guard ServerLink(text) != nil else { return }
+                scanned = text
+                scanning = false
+            }
+            .ignoresSafeArea()
+        }
     }
 
     private func step(_ number: Int, _ text: String, code: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text("\(number)").font(.headline).foregroundStyle(Look.gold).frame(width: 16)
+            Text("\(number)").font(.headline).foregroundStyle(.tint).frame(width: 16)
             Text(text) + Text(code.map { " " + $0 } ?? "").font(.system(.body, design: .monospaced)).bold()
         }
     }
 
-    private func connect() {
-        guard !busy, let place = Server.address(address) else { return }
-        focused = false
-        busy = true
+    private func scan() {
         problem = ""
+        scanned = ""
         Task {
-            defer { busy = false }
-            do { try await model.connect(try await API.pair(place)) } catch {
-                problem = (error as? ServerError)?.text ?? "I can't reach your server. Check the address, and that Tailscale is on."
+            if await AVCaptureDevice.requestAccess(for: .video) {
+                scanning = true
+            } else {
+                problem = "Allow the camera in Settings, or paste the link."
+            }
+        }
+    }
+
+    private func open() {
+        problem = model.offer(typed) ? "" : "That is not your server. The address ends in .ts.net"
+    }
+}
+
+/// Shown over the page when the server does not answer.
+struct UnreachableView: View {
+    @Environment(Model.self) private var model
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "wifi.exclamationmark").font(.system(size: 44)).foregroundStyle(.secondary)
+            Text("Can't reach your server").font(.title2.bold())
+            Text("Is Tailscale on? Is the server on?").foregroundStyle(.secondary)
+            Button("Try again") { model.retry() }.buttonStyle(FlatButton())
+            Button("Connect again") { model.forget() }
+        }
+        .multilineTextAlignment(.center)
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color("Launch").ignoresSafeArea())
+    }
+}
+
+/// The camera, reading the code on your screen.
+struct Scanner: UIViewControllerRepresentable {
+    let found: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(found: found) }
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let scanner = DataScannerViewController(
+            recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
+        scanner.delegate = context.coordinator
+        Task { @MainActor in try? scanner.startScanning() }
+        return scanner
+    }
+
+    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {}
+
+    static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) {
+        scanner.stopScanning()
+    }
+
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let found: (String) -> Void
+        init(found: @escaping (String) -> Void) { self.found = found }
+
+        func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+            for case .barcode(let code) in items {
+                if let text = code.payloadStringValue { found(text) }
             }
         }
     }
